@@ -35,12 +35,4 @@ It talks to the backend at `localhost:8080`.
 | PATCH  | /api/tasks/{id}/status      | Update only the status (drag-drop) |
 | DELETE | /api/tasks/{id}             | Delete a task               |
 
-## Resume bullet point ideas
-- Built a full-stack Kanban-style task management app with Spring Boot REST API and drag-and-drop UI, supporting real-time status transitions across workflow stages.
-- Designed a normalized task data model with JPA/Hibernate and exposed a versioned REST API consumed by a decoupled JS frontend.
 
-## Ideas to extend further (good for interview talking points)
-- Add user authentication (Spring Security + JWT) so each user has their own board
-- Swap H2 for PostgreSQL/MySQL for persistence
-- Add due-date reminders / overdue task highlighting
-- Add unit tests with JUnit + Mockito for the service/controller layer
