@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Task Board</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --accent:#6366f1; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 24px 32px; display:flex; justify-content:space-between; align-items:center; }
+  h1 { font-size: 22px; margin:0; }
+  .btn { background: var(--accent); color:white; border:none; padding: 10px 18px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .btn:hover { opacity:0.9; }
+  .board { display:flex; gap:20px; padding: 0 32px 32px; }
+  .column { flex:1; background: rgba(255,255,255,0.03); border-radius:12px; padding:16px; min-height: 60vh; }
+  .column h2 { font-size:14px; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); margin-top:0; }
+  .card { background: var(--card); border-radius:10px; padding:14px; margin-bottom:12px; cursor:grab; border-left:4px solid var(--accent); }
+  .card.priority-HIGH { border-left-color:#ef4444; }
+  .card.priority-MEDIUM { border-left-color:#f59e0b; }
+  .card.priority-LOW { border-left-color:#22c55e; }
+  .card h3 { margin:0 0 6px; font-size:15px; }
+  .card p { margin:0 0 8px; font-size:13px; color:var(--muted); }
+  .card .meta { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  .card .actions { margin-top:8px; display:flex; gap:8px; }
+  .card .actions button { background:none; border:1px solid #334155; color:var(--muted); border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer; }
+  .drag-over { outline: 2px dashed var(--accent); }
+  dialog { border:none; border-radius:12px; padding:24px; background:var(--card); color:var(--text); width:360px; }
+  dialog input, dialog textarea, dialog select { width:100%; padding:8px; margin:6px 0 14px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:var(--text); }
+  dialog .row { display:flex; justify-content:flex-end; gap:10px; }
+  label { font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📋 Task Board</h1>
+  <button class="btn" onclick="openModal()">+ New Task</button>
+</header>
+
+<div class="board" id="board">
+  <div class="column" data-status="TODO">
+    <h2>To Do</h2>
+    <div class="dropzone" data-status="TODO"></div>
+  </div>
+  <div class="column" data-status="IN_PROGRESS">
+    <h2>In Progress</h2>
+    <div class="dropzone" data-status="IN_PROGRESS"></div>
+  </div>
+  <div class="column" data-status="DONE">
+    <h2>Done</h2>
+    <div class="dropzone" data-status="DONE"></div>
+  </div>
+</div>
+
+<dialog id="modal">
+  <h3 id="modalTitle">New Task</h3>
+  <input type="hidden" id="taskId" />
+  <label>Title</label>
+  <input id="title" placeholder="Task title" />
+  <label>Description</label>
+  <textarea id="description" rows="3" placeholder="Details..."></textarea>
+  <label>Priority</label>
+  <select id="priority">
+    <option value="LOW">Low</option>
+    <option value="MEDIUM" selected>Medium</option>
+    <option value="HIGH">High</option>
+  </select>
+  <label>Due date</label>
+  <input type="date" id="dueDate" />
+  <div class="row">
+    <button class="btn" style="background:#334155" onclick="closeModal()">Cancel</button>
+    <button class="btn" onclick="saveTask()">Save</button>
+  </div>
+</dialog>
+
+<script>
+const API = "http://localhost:8080/api/tasks";
+const modal = document.getElementById("modal");
+
+async function loadTasks() {
+  const res = await fetch(API);
+  const tasks = await res.json();
+  document.querySelectorAll(".dropzone").forEach(dz => dz.innerHTML = "");
+  tasks.forEach(renderCard);
+}
+
+function renderCard(task) {
+  const dz = document.querySelector(`.dropzone[data-status="${task.status}"]`);
+  const card = document.createElement("div");
+  card.className = `card priority-${task.priority}`;
+  card.draggable = true;
+  card.dataset.id = task.id;
+  card.innerHTML = `
+    <h3>${escapeHtml(task.title)}</h3>
+    <p>${escapeHtml(task.description || "")}</p>
+    <div class="meta"><span>${task.priority}</span><span>${task.dueDate || "no date"}</span></div>
+    <div class="actions">
+      <button onclick="editTask(${task.id})">Edit</button>
+      <button onclick="deleteTask(${task.id})">Delete</button>
+    </div>`;
+  card.addEventListener("dragstart", e => e.dataTransfer.setData("id", task.id));
+  dz.appendChild(card);
+}
+
+document.querySelectorAll(".dropzone").forEach(dz => {
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag-over"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag-over"));
+  dz.addEventListener("drop", async e => {
+    e.preventDefault();
+    dz.classList.remove("drag-over");
+    const id = e.dataTransfer.getData("id");
+    await fetch(`${API}/${id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: dz.dataset.status })
+    });
+    loadTasks();
+  });
+});
+
+function openModal() {
+  document.getElementById("modalTitle").innerText = "New Task";
+  document.getElementById("taskId").value = "";
+  document.getElementById("title").value = "";
+  document.getElementById("description").value = "";
+  document.getElementById("priority").value = "MEDIUM";
+  document.getElementById("dueDate").value = "";
+  modal.showModal();
+}
+
+function closeModal() { modal.close(); }
+
+async function editTask(id) {
+  const res = await fetch(`${API}/${id}`);
+  const task = await res.json();
+  document.getElementById("modalTitle").innerText = "Edit Task";
+  document.getElementById("taskId").value = task.id;
+  document.getElementById("title").value = task.title;
+  document.getElementById("description").value = task.description || "";
+  document.getElementById("priority").value = task.priority;
+  document.getElementById("dueDate").value = task.dueDate || "";
+  modal.showModal();
+}
+
+async function saveTask() {
+  const id = document.getElementById("taskId").value;
+  const payload = {
+    title: document.getElementById("title").value,
+    description: document.getElementById("description").value,
+    priority: document.getElementById("priority").value,
+    dueDate: document.getElementById("dueDate").value || null,
+    status: id ? undefined : "TODO"
+  };
+  if (!payload.title.trim()) { alert("Title is required"); return; }
+
+  if (id) {
+    const existing = await (await fetch(`${API}/${id}`)).json();
+    payload.status = existing.status;
+    await fetch(`${API}/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  } else {
+    await fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  }
+  closeModal();
+  loadTasks();
+}
+
+async function deleteTask(id) {
+  if (!confirm("Delete this task?")) return;
+  await fetch(`${API}/${id}`, { method: "DELETE" });
+  loadTasks();
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+loadTasks();
+</script>
+</body>
+</html>
